@@ -10,7 +10,7 @@ Tools used: Claude Code (in the Codespace) for code and documents, Claude (chat)
 ## Step 2A – Existing architecture and data model
 - Tool: Claude Code
 - Prompt:
-You are working in my copy of Spliit (Next.js, React, TypeScript, tRPC, Prisma 7, PostgreSQL), on the current branch feature/hamandi-final. Do not create branches, do not commit or push, do not modify .devcontainer/, prisma/migrations/ or any existing source file. Only create the three files listed below.
+'''You are working in my copy of Spliit (Next.js, React, TypeScript, tRPC, Prisma 7, PostgreSQL), on the current branch feature/hamandi-final. Do not create branches, do not commit or push, do not modify .devcontainer/, prisma/migrations/ or any existing source file. Only create the three files listed below.
 
 Task: document the EXISTING system (not a new feature), reverse-engineered from the actual code.
 
@@ -33,13 +33,13 @@ Task: document the EXISTING system (not a new feature), reverse-engineered from 
    - Data model: one paragraph explaining design/final/data-model.puml
    - Request trace "add an expense": from the React form to the database, step by step, naming the actual files and functions (form component, tRPC mutation, procedure, zod schema, function in src/lib/api.ts, Prisma calls, Activity logging)
 
-Read the real files to confirm every name before writing it; do not guess. Check that both .puml files are syntactically valid PlantUML (use a local plantuml jar if one is available, otherwise review them carefully). At the end, list the files you created and anything you were unsure about.
+Read the real files to confirm every name before writing it; do not guess. Check that both .puml files are syntactically valid PlantUML (use a local plantuml jar if one is available, otherwise review them carefully). At the end, list the files you created and anything you were unsure about.'''
 - Result: created design/final/data-model.puml (8 models, 3 enums, 9 relations with multiplicities, note on id-only fields), design/final/architecture.puml (browser → pages/components → tRPC client → API route → routers → src/lib → Prisma → PostgreSQL) and section 1 of docs/final/feature-plan.md (request trace "add an expense" in 9 steps). The AI corrected my prompt: expenses, balances, stats and activities are sub-routers of groups. No Java in the Codespace, so the diagrams were checked by hand, then rendered and reviewed outside the Codespace.
 
-## Step 2B – Existing architecture and data model
+## Step 2B – Feature plan
 - Tool: Claude Code
 - Prompt:
-Continue on the current branch feature/hamandi-final. Do not create branches, do not commit or push, and do not change any source code yet: this step is planning only.
+'''Continue on the current branch feature/hamandi-final. Do not create branches, do not commit or push, and do not change any source code yet: this step is planning only.
 
 I chose feature F1 "Close a group". Minimum behavior from the assignment: a "Close group" / "Reopen group" button; while a group is closed, the server rejects new, edited or deleted expenses, and the group pages show a "Closed" banner.
 
@@ -61,5 +61,5 @@ Every file involved, each with one sentence on what it does today and what will 
 - UI: which pages and components change, with a short text sketch of the banner and the button.
 - Sequence diagram: create design/final/sequence.puml, a PlantUML sequence diagram of "add an expense to a closed group is rejected" (UI -> tRPC procedure -> api.ts -> Prisma -> back to the UI with the error), plus the close action if it fits.
 
-Keep the whole document about 2 to 3 pages. Name only files and functions that really exist, or mark them as new. At the end, list what you created and anything uncertain.
+Keep the whole document about 2 to 3 pages. Name only files and functions that really exist, or mark them as new. At the end, list what you created and anything uncertain.'''
 - Result: sections 2–4 of docs/final/feature-plan.md and design/final/sequence.puml. The AI found that expense save/delete errors are not shown to the user today (toast handling added to the plan) and that getExpense ignores groupId (the closed check uses the expense's real group). My decisions: keep the existing catch-up of recurring expenses on reopen, use FORBIDDEN like delete.procedure.ts, put Close in the settings page and Reopen in the banner and settings, accept the documented race between the check and the write.

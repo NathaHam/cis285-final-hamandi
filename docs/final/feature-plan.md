@@ -47,7 +47,8 @@
 | `expenses/create-expense-form.tsx`, `edit-expense-form.tsx` | Call the expense mutations; a rejected mutation fails silently. → Show the error in a destructive toast. |
 | `activity/activity-item.tsx` | Maps each `ActivityType` to a sentence. → Add the two new types. |
 | `messages/en-US.json` | English strings; other locales are merged over it (`src/i18n/request.ts`). → New banner, button, toast and activity strings. |
-| `src/lib/api.test.ts`, `e2e/group-management.spec.ts` | Unit tests with a mocked `prisma`; Playwright group tests. → Tests for FR-01 to FR-05. |
+| `package.json` + `prisma/seed-demo.ts` **(new)** | No demo data script. → Add `"seed:demo": "tsx prisma/seed-demo.ts"`, which builds the closed `final-demo` group (see Demo data, section 4). |
+| `src/lib/api.test.ts` | Jest unit tests with a mocked `prisma`. → Tests for FR-01 to FR-05; procedure and UI tests go in new `*.test.ts(x)` files next to the code they cover. |
 
 Inspected, unchanged: `src/lib/schemas.ts` (the new inputs are inline zod, like `restore.procedure.ts`), `group-header.tsx` and `edit/edit-group.tsx` (it already passes the whole group, including `closedAt`, to `GroupForm`).
 
@@ -58,7 +59,7 @@ Inspected, unchanged: `src/lib/schemas.ts` (the new inputs are inline zod, like 
 - **FR-03 Server rejection.** *Given* a closed group, *when* any client calls `groups.expenses.create`, `update` or `delete` (from the UI or directly on `/api/trpc`), *then* the call fails with code `FORBIDDEN` and the message "This group is closed. Reopen it to add, edit or delete expenses.". No expense or activity row is written, and the UI shows the message in a toast.
 - **FR-04 Banner and actions.** *Given* a closed group, *when* any page under `/groups/[groupId]` is shown, *then* a "Closed" banner shows the closing date and a "Reopen group" button. The create and reimbursement links are hidden, and the expense form cannot save or delete.
 - **FR-05 Recurring.** *Given* a closed group with a recurring expense that is due, *when* expenses are loaded (which runs `createRecurringExpenses`), *then* no occurrence is created for that group; open groups still get theirs.
-- **NFR-01 No regression.** *Given* the change, *when* `npm test`, `npm run check-types`, `npm run lint` and the Playwright suite run, *then* all pass. Groups with `closedAt = null` (every group after the migration) behave as before.
+- **NFR-01 No regression.** *Given* the change, *when* `npm test`, `npm run check-types` and `npm run lint` run, *then* all pass, and groups with `closedAt = null` (every group after the migration) behave as before. Tests for FR-01 to FR-05 are Jest unit tests next to the code.
 
 **Out of scope:** who may close or reopen (anyone with the link, as for deletion); closing as a soft delete or archive (a closed group stays listed, readable and exportable, independent of `deleteAt`); notifications or automatic closing; locking settings or participants; translating the 37 other locales (they fall back to English).
 
@@ -90,3 +91,5 @@ Inspected, unchanged: `src/lib/schemas.ts` (the new inputs are inline zod, like 
 ```
 
 **Sequence diagram.** [`design/final/sequence.puml`](../../design/final/sequence.puml) shows two flows: closing a group, then adding an expense to it, which `createExpense` rejects before any write. The error returns to the form as a toast.
+
+**Demo data.** An idempotent `seed:demo` script in `package.json` creates, or resets, a group with id `final-demo`, 3 participants and a few expenses, and leaves the group **closed** (`closedAt` set), so `/groups/final-demo` shows the Closed banner immediately. `.devcontainer/post-create.sh` runs it automatically when a Codespace is created, after `npm ci` has applied the migrations, so it must be safe to run twice: it deletes `final-demo` if present (participants, expenses and activities go with it in cascade), then recreates everything with fixed ids in one transaction. It writes with Prisma directly, not through `createExpense`, so the closed-group check does not block it.
