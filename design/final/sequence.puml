@@ -26,11 +26,13 @@ note right of Proc
          participantId?: string }
 end note
 Proc -> Api : closeGroup(groupId, participantId) (new)
+group prisma.$transaction
 Api -> Prisma : group.updateMany(where { id, closedAt: null },\ndata { closedAt: now })
 Prisma -> DB : UPDATE "Group"
 DB --> Prisma : count = 1
-Api -> Prisma : logActivity(CLOSE_GROUP)\n= activity.create
+Api -> Prisma : logActivity(CLOSE_GROUP, tx)\n= activity.create
 Prisma -> DB : INSERT "Activity"
+end
 Api --> Proc : ok
 Proc --> Client : 200
 Client --> UI : resolved
@@ -57,6 +59,12 @@ Api --> Proc : throw GroupClosedError (new)
 note over Api, DB
   Nothing is written: no logActivity,
   no expense.create
+end note
+note right of Api
+  updateExpense and deleteExpense go through
+  the same server-side check: they load the
+  expense, reject it if existingExpense.groupId
+  differs from groupId, then assertGroupOpen.
 end note
 Proc --> Client : TRPCError FORBIDDEN\n"This group is closed. Reopen it to\nadd, edit or delete expenses."
 Client --> UI : TRPCClientError
