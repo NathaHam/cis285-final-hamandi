@@ -73,3 +73,20 @@ Keep the whole document about 2 to 3 pages. Name only files and functions that r
 - Tool: ChatGPT (GitHub connector, read-only)
 - Prompt: review docs/final/feature-plan.md and design/final/sequence.puml against the real code; list issues with high/medium/low importance; no commits.
 - Result: 12 findings. Accepted: ownership check on update/delete (existingExpense.groupId), close/reopen in one transaction, FR-04 split into scenarios 4a/4b with direct URL access, a list of planned tests, recurring links not advanced while closed, full file paths, authorization and closedAt/deleteAt sentences, a note in the sequence diagram. Rejected: database row locking for the close/save race (disproportionate for this project; the limitation stays documented), the remark that the schema lacks closedAt (expected, it is a plan), and the seed idempotency remark (already in the plan).
+
+## Step 2C – Implementation
+- Tool: Claude Code
+- Prompt: 
+'''You are working in a GitHub Codespace on my copy of Spliit (Next.js, TypeScript, tRPC, Prisma 7, PostgreSQL), on the current branch feature/hamandi-final. Do not create branches. Do not commit or push.
+
+Read docs/final/feature-plan.md and design/final/sequence.puml, then inspect the files the plan lists. Implement feature F1 "Close a group" exactly as planned (FR-01 to FR-05, NFR-01, section 4 Design, Demo data, Planned tests):
+- Follow existing patterns: tRPC procedures in src/trpc/routers, zod validation, shadcn/ui components, UI text in messages/en-US.json. Model close/reopen on scheduleGroupDeletion / restoreGroup and the close button on delete-group-button.tsx.
+- Update prisma/schema.prisma and create the migration yourself with: npx prisma migrate dev --name add_group_closed. Never edit or delete existing migrations. Do not modify .devcontainer/.
+- Enforce the rule on the server in src/lib/api.ts (assertGroupOpen, the ownership check on update/delete, closeGroup/reopenGroup in one prisma.$transaction, the createRecurringExpenses filter), and map GroupClosedError to TRPCError FORBIDDEN in the three expense procedures.
+- Write the Jest unit tests listed in "Planned tests" (at least 3, *.test.ts next to the code, mocked prisma like the existing src/lib/api.test.ts), run them and make them pass.
+- Add an idempotent "seed:demo" script in package.json (prisma/seed-demo.ts, run with tsx) that resets and creates a demo group with id "final-demo", 3 participants and a few expenses, and leaves the group closed. Reuse the project's existing Prisma client setup. .devcontainer/post-create.sh runs it automatically in a fresh Codespace with "set -e", so it must never fail: run "npm run seed:demo" twice yourself to prove it.
+
+Then run npm test, npm run check-types and npm run lint. Fix any problem you caused; do not change unrelated code. Report what you changed and the real results. Do not claim a test passed unless you ran it.
+
+Finally, add a "## 5. Test results" section to docs/final/feature-plan.md: a table with columns Requirement, Test (unit test name or manual steps), Result (pass/fail), covering FR-01 to FR-05 and NFR-01. For UI behavior you cannot test automatically (banner, hidden buttons, toast), write the manual steps and mark the result "to verify manually". List the files I need to commit.'''
+- Result: F1 implemented (migration add_group_closed, server checks in src/lib/api.ts, groups.close/reopen procedures, FORBIDDEN mapping, banner, Close card, error toast, seed:demo). npm test 550/550 (20 new tests), check-types and lint pass, seed:demo run 3 times. The AI checked that the tests really fail by temporarily removing the recurring filter and the FORBIDDEN mapping (4 tests failed, then passed again). I verified the UI manually in the browser.

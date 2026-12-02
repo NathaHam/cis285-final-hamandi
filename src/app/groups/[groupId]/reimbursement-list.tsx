@@ -5,6 +5,7 @@ import { Currency } from '@/lib/currency'
 import { formatCurrency } from '@/lib/utils'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
+import { useCurrentGroup } from './current-group-context'
 
 type Props = {
   reimbursements: Reimbursement[]
@@ -20,6 +21,8 @@ export function ReimbursementList({
   groupId,
 }: Props) {
   const locale = useLocale()
+  // A closed group cannot record reimbursements: "Mark as paid" is hidden.
+  const isClosed = !!useCurrentGroup().group?.closedAt
   const t = useTranslations('Balances.Reimbursements')
   if (reimbursements.length === 0) {
     return <p className="text-sm pb-6">{t('noImbursements')}</p>
@@ -44,13 +47,15 @@ export function ReimbursementList({
                 strong: (chunks) => <strong>{chunks}</strong>,
               })}
             </div>
-            <Button variant="link" asChild className="-mx-4 -my-3">
-              <Link
-                href={`/groups/${groupId}/expenses/create?reimbursement=yes&from=${reimbursement.from}&to=${reimbursement.to}&amount=${reimbursement.amount}`}
-              >
-                {t('markAsPaid')}
-              </Link>
-            </Button>
+            {!isClosed && (
+              <Button variant="link" asChild className="-mx-4 -my-3">
+                <Link
+                  href={`/groups/${groupId}/expenses/create?reimbursement=yes&from=${reimbursement.from}&to=${reimbursement.to}&amount=${reimbursement.amount}`}
+                >
+                  {t('markAsPaid')}
+                </Link>
+              </Button>
+            )}
           </div>
           <div>{formatCurrency(currency, reimbursement.amount, locale)}</div>
         </div>

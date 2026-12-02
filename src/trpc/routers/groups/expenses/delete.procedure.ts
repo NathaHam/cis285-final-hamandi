@@ -1,5 +1,6 @@
 import { deleteExpense } from '@/lib/api'
 import { baseProcedure } from '@/trpc/init'
+import { forbidIfGroupClosed } from '@/trpc/routers/groups/expenses/group-closed-error'
 import { z } from 'zod'
 
 export const deleteGroupExpenseProcedure = baseProcedure
@@ -11,6 +12,8 @@ export const deleteGroupExpenseProcedure = baseProcedure
     }),
   )
   .mutation(async ({ input: { expenseId, groupId, participantId } }) => {
-    await deleteExpense(groupId, expenseId, participantId)
+    await forbidIfGroupClosed(() =>
+      deleteExpense(groupId, expenseId, participantId),
+    )
     return {}
   })
