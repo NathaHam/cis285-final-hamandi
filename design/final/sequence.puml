@@ -1,0 +1,74 @@
+@startuml sequence
+' Feature F1 "Close a group" (planned design).
+' Names marked (new) do not exist in the code yet.
+
+title Close a group, then adding an expense to it is rejected
+
+autonumber
+skinparam sequenceMessageAlign left
+
+actor User
+participant "UI\nCloseGroupButton (new)\nCreateExpenseForm / ExpenseForm" as UI
+participant "tRPC client\nsrc/trpc/client.tsx" as Client
+participant "tRPC procedure\n(via /api/trpc route.ts)" as Proc
+participant "src/lib/api.ts" as Api
+participant "Prisma Client\nsrc/lib/prisma.ts" as Prisma
+database "PostgreSQL" as DB
+
+== Close the group ==
+
+User -> UI : click "Close group", confirm
+UI -> Client : trpc.groups.close.mutateAsync({ groupId, participantId })
+Client -> Proc : POST groups.close
+note right of Proc
+  closeGroupProcedure (new)
+  zod: { groupId: string.min(1),
+         participantId?: string }
+end note
+Proc -> Api : closeGroup(groupId, participantId) (new)
+group prisma.$transaction
+Api -> Prisma : group.updateMany(where { id, closedAt: null },\ndata { closedAt: now })
+Prisma -> DB : UPDATE "Group"
+DB --> Prisma : count = 1
+Api -> Prisma : logActivity(CLOSE_GROUP, tx)\n= activity.create
+Prisma -> DB : INSERT "Activity"
+end
+Api --> Proc : ok
+Proc --> Client : 200
+Client --> UI : resolved
+UI -> UI : utils.groups.invalidate()\n-> ClosedGroupNotice (new) shows "Closed",\ncreate / edit / delete actions hidden
+
+== Add an expense to the closed group (rejected) ==
+
+User -> UI : opens /groups/[groupId]/expenses/create\nby URL and submits the form
+UI -> UI : zodResolver(expenseFormSchema): valid
+UI -> Client : createExpenseMutateAsync({ groupId,\nexpenseFormValues, participantId, expenseId })
+Client -> Proc : POST groups.expenses.create
+note right of Proc
+  createGroupExpenseProcedure
+  zod: expenseFormSchema
+  (validation passes)
+end note
+Proc -> Api : createExpense(expenseFormValues,\ngroupId, participantId, expenseId)
+Api -> Prisma : getGroup(groupId)\n= group.findUnique(include participants)
+Prisma -> DB : SELECT "Group", "Participant"
+DB --> Prisma : row
+Prisma --> Api : group { closedAt: 2026-12-02 }
+Api -> Api : assertGroupOpen(group) (new)
+Api --> Proc : throw GroupClosedError (new)
+note over Api, DB
+  Nothing is written: no logActivity,
+  no expense.create
+end note
+note right of Api
+  updateExpense and deleteExpense go through
+  the same server-side check: they load the
+  expense, reject it if existingExpense.groupId
+  differs from groupId, then assertGroupOpen.
+end note
+Proc --> Client : TRPCError FORBIDDEN\n"This group is closed. Reopen it to\nadd, edit or delete expenses."
+Client --> UI : TRPCClientError
+UI -> UI : setExpenseId(randomId());\nshow destructive toast
+UI --> User : toast with the error message
+
+@enduml

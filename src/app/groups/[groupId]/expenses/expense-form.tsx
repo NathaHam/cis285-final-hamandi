@@ -193,6 +193,9 @@ export function ExpenseForm({
   const t = useTranslations('ExpenseForm')
   const locale = useLocale() as Locale
   const isCreate = expense === undefined
+  // The expenses of a closed group cannot be saved or deleted; the server
+  // rejects it anyway (see `assertGroupOpen`).
+  const isClosed = !!group.closedAt
   const searchParams = useSearchParams()
 
   /** Whether the form was opened from a suggested reimbursement ("Mark as paid"). */
@@ -1492,11 +1495,14 @@ export function ExpenseForm({
           <SubmitButton
             className="w-full sm:w-auto"
             loadingContent={t(isCreate ? 'creating' : 'saving')}
+            // Only when closed: `disabled={false}` would override the
+            // button's own disabled-while-submitting state.
+            {...(isClosed ? { disabled: true } : {})}
           >
             <Save className="w-4 h-4 mr-2" />
             {t(isCreate ? 'create' : 'save')}
           </SubmitButton>
-          {!isCreate && onDelete && (
+          {!isCreate && !isClosed && onDelete && (
             <DeletePopup
               onDelete={async () => {
                 sendEvent(

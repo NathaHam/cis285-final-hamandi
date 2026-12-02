@@ -160,6 +160,29 @@
     "Delete": {
       "title": "Delete group",
       "description": "Deleting a group will result in a 30 days deactivation period, after which all data will be permanently deleted and unrecoverable."
+    },
+    "Close": {
+      "title": "Close group",
+      "description": "Freeze the expenses once everything is settled. Expenses can no longer be added, edited or deleted until the group is reopened."
+    }
+  },
+  "CloseGroupButton": {
+    "title": "Close group",
+    "confirmTitle": "Close this group?",
+    "description": "Expenses can no longer be added, edited or deleted, and recurring expenses are paused. You can reopen the group at any time.",
+    "confirm": "Confirm",
+    "ErrorToast": {
+      "title": "Could not close the group",
+      "description": "It may already have been closed. Reload the page to see its current state."
+    }
+  },
+  "ClosedGroupNotice": {
+    "title": "Closed",
+    "description": "This group was closed on {date}. Expenses can no longer be added, edited or deleted.",
+    "reopen": "Reopen group",
+    "ErrorToast": {
+      "title": "Could not reopen the group",
+      "description": "It may already have been reopened. Reload the page to see its current state."
     }
   },
   "DeleteGroupButton": {
@@ -182,6 +205,12 @@
     }
   },
   "ExpenseForm": {
+    "ErrorToast": {
+      "title": "Could not save the expense",
+      "deleteTitle": "Could not delete the expense",
+      "groupClosed": "This group is closed. Reopen it to add, edit or delete expenses.",
+      "description": "Something went wrong. Reload the page and try again."
+    },
     "Income": {
       "create": "Create income",
       "edit": "Edit income",
@@ -463,7 +492,9 @@
       "older": "Older"
     },
     "groupDeletionScheduled": "Group scheduled for deletion by <strong>{participant}</strong>.",
-    "groupRestored": "Group restored by <strong>{participant}</strong>."
+    "groupRestored": "Group restored by <strong>{participant}</strong>.",
+    "groupClosed": "Group closed by <strong>{participant}</strong>.",
+    "groupReopened": "Group reopened by <strong>{participant}</strong>."
   },
   "Information": {
     "title": "Information",
