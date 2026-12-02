@@ -1,3 +1,31 @@
+# CIS 285 Final Project
+
+**Student:** Nathanael Hamandi (hamandi)
+**Feature:** F1 – Close a group. A group can be closed and reopened. While it is closed, every group page shows a "Closed" banner, the expense actions are hidden, and the server rejects any new, edited or deleted expense (HTTP 403 FORBIDDEN), even when called directly.
+
+## How to try it
+
+1. Create a Codespace on `main` and wait for setup to finish (5–10 minutes). The demo data is created automatically by `npm run seed:demo`.
+2. In the **Ports** tab, open port **3000** (if you get an HTTP 401 error, set the port visibility to Public).
+3. Go to **`/groups/final-demo`**. The group is closed: the "Closed" banner is shown and there is no button to add an expense.
+4. Open `/groups/final-demo/expenses/create` directly and submit the form: the expense is rejected.
+5. Click **Reopen group** in the banner, then add an expense: it works.
+6. Go to **Settings**, click **Close group** and confirm: the banner comes back. The **Activity** tab shows each close and reopen.
+7. Run the tests with `npm test`, `npm run check-types` and `npm run lint`.
+
+## Links
+
+- Feature plan, requirements and test results: [docs/final/feature-plan.md](docs/final/feature-plan.md)
+- Diagrams: [architecture](design/final/architecture.puml), [data model](design/final/data-model.puml), [sequence](design/final/sequence.puml)
+- Pull request: [#1 F1: Close a group](https://github.com/NathaHam/cis285-final-hamandi/pull/1)
+- AI usage: [AI_LOG.md](AI_LOG.md)
+
+## Credits
+
+This project is based on [Spliit](https://github.com/spliit-app/spliit), an open-source expense-sharing app by Sebastien Castiel and contributors, released under the MIT License (see [LICENSE](LICENSE)).
+
+---
+
 # CIS 285 Final Project Starter (Spliit)
 
 This repository is the **starter template** for the CIS 285 Software Engineering Tools final project at the University of Michigan–Dearborn. It contains [Spliit](https://github.com/spliit-app/spliit) (MIT License, by Sebastien Castiel and contributors), copied from upstream commit [`f293974`](https://github.com/spliit-app/spliit/commit/f293974bb3f0da063c1ced76a4abeb48eddee1e3) (Nov 12, 2026), plus a dev container set up for GitHub Codespaces.

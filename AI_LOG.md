@@ -74,7 +74,7 @@ Keep the whole document about 2 to 3 pages. Name only files and functions that r
 - Prompt: review docs/final/feature-plan.md and design/final/sequence.puml against the real code; list issues with high/medium/low importance; no commits.
 - Result: 12 findings. Accepted: ownership check on update/delete (existingExpense.groupId), close/reopen in one transaction, FR-04 split into scenarios 4a/4b with direct URL access, a list of planned tests, recurring links not advanced while closed, full file paths, authorization and closedAt/deleteAt sentences, a note in the sequence diagram. Rejected: database row locking for the close/save race (disproportionate for this project; the limitation stays documented), the remark that the schema lacks closedAt (expected, it is a plan), and the seed idempotency remark (already in the plan).
 
-## Step 2C – Implementation
+## Step 3 – Implementation
 - Tool: Claude Code
 - Prompt: 
 '''You are working in a GitHub Codespace on my copy of Spliit (Next.js, TypeScript, tRPC, Prisma 7, PostgreSQL), on the current branch feature/hamandi-final. Do not create branches. Do not commit or push.
@@ -90,3 +90,7 @@ Then run npm test, npm run check-types and npm run lint. Fix any problem you cau
 
 Finally, add a "## 5. Test results" section to docs/final/feature-plan.md: a table with columns Requirement, Test (unit test name or manual steps), Result (pass/fail), covering FR-01 to FR-05 and NFR-01. For UI behavior you cannot test automatically (banner, hidden buttons, toast), write the manual steps and mark the result "to verify manually". List the files I need to commit.'''
 - Result: F1 implemented (migration add_group_closed, server checks in src/lib/api.ts, groups.close/reopen procedures, FORBIDDEN mapping, banner, Close card, error toast, seed:demo). npm test 550/550 (20 new tests), check-types and lint pass, seed:demo run 3 times. The AI checked that the tests really fail by temporarily removing the recurring filter and the FORBIDDEN mapping (4 tests failed, then passed again). I verified the UI manually in the browser.
+
+## Step 4 – Delivery
+- Tool: Claude (chat)
+- Use: help writing the pull request description and the README section, and checking the order of the delivery steps (PR, merge, fresh Codespace check on main, video).
