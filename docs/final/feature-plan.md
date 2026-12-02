@@ -1,4 +1,4 @@
-# Feature plan: (to be decided)
+# Feature plan: Close a group
 
 ## 1. Existing system
 
@@ -26,3 +26,67 @@
    - writes the expense with a single nested `prisma.expense.create(...)`. This creates the `Expense` row, its `ExpensePaidFor` rows (`paidFor.createMany`), its `ExpenseDocument` rows (`documents.createMany`) and, for recurring expenses, its `RecurringExpenseLink` (`recurringExpenseLink.create`).
 8. **Database.** Prisma Client, obtained from `src/lib/prisma.ts`, sends the statements to PostgreSQL through the `PrismaPg` adapter. The nested `expense.create` runs atomically. The earlier `activity.create` is a separate statement outside that transaction, so the activity is written before the expense.
 9. **Back in the browser.** When the mutation resolves, `CreateExpenseForm` invalidates the cached queries (`utils.groups.expenses.invalidate()`, `utils.groups.stats.invalidate()`) and navigates to `/groups/{groupId}` with `router.push`. If the mutation throws, it mints a fresh `expenseId`, so that a retry cannot collide with an expense the server may already have saved.
+
+## 2. Existing code I will change
+
+**(new)** marks files that do not exist yet.
+
+| File | Today → change |
+|---|---|
+| `prisma/schema.prisma` | Defines `Group` (with `deleteAt`) and `ActivityType`. → Add `Group.closedAt DateTime?` and `CLOSE_GROUP`, `REOPEN_GROUP`. |
+| `prisma/migrations/<timestamp>_add_group_closed/` **(new)** | Generated migration for the above; old migrations are not touched. |
+| `src/lib/api.ts` | Holds `createExpense`/`updateExpense`/`deleteExpense`, `createRecurringExpenses` and `scheduleGroupDeletion`/`restoreGroup`. → New `closeGroup`, `reopenGroup`, `assertGroupOpen` and `GroupClosedError`. The three expense functions call `assertGroupOpen`, and `createRecurringExpenses` skips closed groups. |
+| `src/trpc/routers/groups/close.procedure.ts`, `reopen.procedure.ts` **(new)** | `closeGroupProcedure` / `reopenGroupProcedure`, modelled on `restore.procedure.ts`. |
+| `src/trpc/routers/groups/index.ts` | Builds `groupsRouter`. → Register `close` and `reopen`. |
+| `src/trpc/routers/groups/expenses/{create,update,delete}.procedure.ts` | Call the `api.ts` expense functions; any error becomes `INTERNAL_SERVER_ERROR`. → Map `GroupClosedError` to `TRPCError` code `FORBIDDEN`. |
+| `src/app/groups/[groupId]/layout.client.tsx` | Renders `GroupHeader` + `DeleteGroupNotice` on every group page. → Also render `ClosedGroupNotice`. |
+| `src/app/groups/[groupId]/closed-group-notice.tsx` **(new)** | "Closed" banner with "Reopen group", modelled on `delete-group-notice.tsx`. |
+| `src/components/group-form.tsx` + `close-group-button.tsx` **(new)** | The settings form shows a "Delete group" card. → Add a "Close group" card with a confirm popover, modelled on `delete-group-button.tsx`. |
+| `expenses/page.client.tsx`, `expenses/expense-list.tsx`, `reimbursement-list.tsx` (under `src/app/groups/[groupId]/`) | Show the "Create expense", "Create from receipt", "Create the first one" and reimbursement links. → Hide them when closed. |
+| `expenses/expense-form.tsx` | `ExpenseForm` saves through `onSubmit` and deletes through `DeletePopup`. → When closed, disable save and hide delete. |
+| `expenses/create-expense-form.tsx`, `edit-expense-form.tsx` | Call the expense mutations; a rejected mutation fails silently. → Show the error in a destructive toast. |
+| `activity/activity-item.tsx` | Maps each `ActivityType` to a sentence. → Add the two new types. |
+| `messages/en-US.json` | English strings; other locales are merged over it (`src/i18n/request.ts`). → New banner, button, toast and activity strings. |
+| `src/lib/api.test.ts`, `e2e/group-management.spec.ts` | Unit tests with a mocked `prisma`; Playwright group tests. → Tests for FR-01 to FR-05. |
+
+Inspected, unchanged: `src/lib/schemas.ts` (the new inputs are inline zod, like `restore.procedure.ts`), `group-header.tsx` and `edit/edit-group.tsx` (it already passes the whole group, including `closedAt`, to `GroupForm`).
+
+## 3. Requirements
+
+- **FR-01 Close.** *Given* an open group, *when* a user clicks "Close group" in the settings and confirms, *then* `closedAt` is set, a `CLOSE_GROUP` activity is logged and the banner appears.
+- **FR-02 Reopen.** *Given* a closed group, *when* a user clicks "Reopen group", *then* `closedAt` becomes null, a `REOPEN_GROUP` activity is logged, the banner disappears and expense actions return.
+- **FR-03 Server rejection.** *Given* a closed group, *when* any client calls `groups.expenses.create`, `update` or `delete` (from the UI or directly on `/api/trpc`), *then* the call fails with code `FORBIDDEN` and the message "This group is closed. Reopen it to add, edit or delete expenses.". No expense or activity row is written, and the UI shows the message in a toast.
+- **FR-04 Banner and actions.** *Given* a closed group, *when* any page under `/groups/[groupId]` is shown, *then* a "Closed" banner shows the closing date and a "Reopen group" button. The create and reimbursement links are hidden, and the expense form cannot save or delete.
+- **FR-05 Recurring.** *Given* a closed group with a recurring expense that is due, *when* expenses are loaded (which runs `createRecurringExpenses`), *then* no occurrence is created for that group; open groups still get theirs.
+- **NFR-01 No regression.** *Given* the change, *when* `npm test`, `npm run check-types`, `npm run lint` and the Playwright suite run, *then* all pass. Groups with `closedAt = null` (every group after the migration) behave as before.
+
+**Out of scope:** who may close or reopen (anyone with the link, as for deletion); closing as a soft delete or archive (a closed group stays listed, readable and exportable, independent of `deleteAt`); notifications or automatic closing; locking settings or participants; translating the 37 other locales (they fall back to English).
+
+## 4. Design
+
+**Database.** `Group.closedAt DateTime?` is null when the group is open and holds the closing time otherwise. It is a timestamp like `deleteAt`, so the banner can show the date. `ActivityType` gains `CLOSE_GROUP` and `REOPEN_GROUP`. The new migration, `npx prisma migrate dev --name add_group_closed`, should match `20261010120000_add_group_deletion`: two `ALTER TYPE "ActivityType" ADD VALUE` statements and `ALTER TABLE "Group" ADD COLUMN "closedAt" TIMESTAMP(3)`. Existing rows stay open.
+
+**API.**
+- `groups.close` and `groups.reopen` take `z.object({ groupId: z.string().min(1), participantId: z.string().optional() })`.
+- `closeGroup` runs one conditional `prisma.group.updateMany({ where: { id, closedAt: null }, data: { closedAt: new Date() } })`, as `scheduleGroupDeletion` does, so concurrent calls cannot both succeed. It throws if `count === 0`, then logs `CLOSE_GROUP`. `reopenGroup` mirrors it with `closedAt: { not: null }` → `null`.
+- **The check lives in `src/lib/api.ts`** because `createExpense`, `updateExpense` and `deleteExpense` are the only code that writes expenses, and only the three expense procedures call them. `assertGroupOpen(group)` throws `GroupClosedError` right after the group is loaded and before `logActivity`, so a rejected call leaves no trace.
+- For `updateExpense` and `deleteExpense`, the group checked is the expense's own (`existingExpense.groupId`), because `getExpense` ignores its `groupId` argument. `deleteExpense` gains a `getGroup` call.
+- The procedures only translate the error to `FORBIDDEN`; without that mapping the write would still be refused.
+- `createRecurringExpenses` adds `currentFrameExpense: { group: { closedAt: null } }` to its `findMany` filter.
+- Limitation: the check and the write are separate statements, so an expense saved at the exact moment of closing can get through.
+
+**UI.** The banner (`ClosedGroupNotice`) goes under the header on every group page. The close card goes on the settings page, above "Delete group". Both call `utils.groups.invalidate()` after their mutation, as `DeleteGroupNotice` does.
+
+```
++-------------------------------------------------------------+
+| Closed                                                      |
+| This group was closed on December 2, 2026. Expenses can no  |
+| longer be added, edited or deleted.        [ Reopen group ] |
++-------------------------------------------------------------+
++-- Close group ----------------------------------------------+
+| Freeze the expenses once everything is settled.             |
+| [ Close group ] -> "Close this group?" [ Confirm ]          |
++-------------------------------------------------------------+
+```
+
+**Sequence diagram.** [`design/final/sequence.puml`](../../design/final/sequence.puml) shows two flows: closing a group, then adding an expense to it, which `createExpense` rejects before any write. The error returns to the form as a toast.

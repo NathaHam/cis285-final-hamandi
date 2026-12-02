@@ -35,3 +35,31 @@ Task: document the EXISTING system (not a new feature), reverse-engineered from 
 
 Read the real files to confirm every name before writing it; do not guess. Check that both .puml files are syntactically valid PlantUML (use a local plantuml jar if one is available, otherwise review them carefully). At the end, list the files you created and anything you were unsure about.
 - Result: created design/final/data-model.puml (8 models, 3 enums, 9 relations with multiplicities, note on id-only fields), design/final/architecture.puml (browser → pages/components → tRPC client → API route → routers → src/lib → Prisma → PostgreSQL) and section 1 of docs/final/feature-plan.md (request trace "add an expense" in 9 steps). The AI corrected my prompt: expenses, balances, stats and activities are sub-routers of groups. No Java in the Codespace, so the diagrams were checked by hand, then rendered and reviewed outside the Codespace.
+
+## Step 2B – Existing architecture and data model
+- Tool: Claude Code
+- Prompt:
+Continue on the current branch feature/hamandi-final. Do not create branches, do not commit or push, and do not change any source code yet: this step is planning only.
+
+I chose feature F1 "Close a group". Minimum behavior from the assignment: a "Close group" / "Reopen group" button; while a group is closed, the server rejects new, edited or deleted expenses, and the group pages show a "Closed" banner.
+
+Inspect the code first (src/lib/api.ts: createExpense, updateExpense, deleteExpense, createRecurringExpenses, scheduleGroupDeletion, restoreGroup; src/trpc/routers/groups/ and groups/expenses/; src/lib/schemas.ts; the group pages in src/app/groups/[groupId]/ including the layout, header and edit page; messages/en-US.json; prisma/schema.prisma). Follow the existing pattern of Group.deleteAt + scheduleGroupDeletion/restoreGroup.
+
+Then complete docs/final/feature-plan.md: replace the title with "# Feature plan: Close a group" and keep section 1 unchanged. Add:
+
+## 2. Existing code I will change
+Every file involved, each with one sentence on what it does today and what will change.
+
+## 3. Requirements
+- FR-01 to FR-05 (3 to 5 requirements), each with an acceptance criterion in Given / When / Then form. Cover: closing, reopening, server rejection of create/update/delete on a closed group (with a clear error message), the Closed banner and hidden or disabled expense actions, and no recurring expense being generated for a closed group.
+- NFR-01: existing features and all existing tests keep working.
+- Out of scope: what will not be built (for example permissions on who may close, closing as a soft delete, notifications).
+
+## 4. Design
+- Database: the new field on Group (for example closedAt DateTime?), any new ActivityType values, and the migration name (for example add_group_closed). New migration only, never edit old ones.
+- API: the new or changed tRPC procedures with their zod input validation, and where the "group is closed" check lives so that it cannot be bypassed (server side, in src/lib/api.ts).
+- UI: which pages and components change, with a short text sketch of the banner and the button.
+- Sequence diagram: create design/final/sequence.puml, a PlantUML sequence diagram of "add an expense to a closed group is rejected" (UI -> tRPC procedure -> api.ts -> Prisma -> back to the UI with the error), plus the close action if it fits.
+
+Keep the whole document about 2 to 3 pages. Name only files and functions that really exist, or mark them as new. At the end, list what you created and anything uncertain.
+- Result: sections 2–4 of docs/final/feature-plan.md and design/final/sequence.puml. The AI found that expense save/delete errors are not shown to the user today (toast handling added to the plan) and that getExpense ignores groupId (the closed check uses the expense's real group). My decisions: keep the existing catch-up of recurring expenses on reopen, use FORBIDDEN like delete.procedure.ts, put Close in the settings page and Reopen in the banner and settings, accept the documented race between the check and the write.
