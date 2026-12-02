@@ -1,0 +1,169 @@
+@startuml data-model
+' Data model of Spliit, reverse-engineered from prisma/schema.prisma.
+' Only relationships declared with @relation are drawn as associations.
+' Optional fields (nullable columns / optional relations) are marked with "?".
+
+title Spliit - data model (prisma/schema.prisma)
+
+hide methods
+skinparam classAttributeIconSize 0
+
+package "Models" {
+
+  class Group {
+    id : String (PK)
+    name : String
+    information : String?
+    currency : String = "$"
+    currencyCode : String?
+    createdAt : DateTime = now()
+    deleteAt : DateTime?
+  }
+
+  class Participant {
+    id : String (PK)
+    name : String
+    groupId : String (FK)
+  }
+
+  class Expense {
+    id : String (PK)
+    groupId : String (FK)
+    expenseDate : DateTime = CURRENT_DATE
+    title : String
+    categoryId : Int = 0 (FK)
+    amount : Int
+    originalAmount : Int?
+    originalCurrency : String?
+    conversionRate : Decimal?
+    paidById : String (FK)
+    isReimbursement : Boolean = false
+    splitMode : SplitMode = EVENLY
+    createdAt : DateTime = now()
+    notes : String?
+    recurrenceRule : RecurrenceRule? = NONE
+    recurringExpenseLinkId : String?
+  }
+
+  class ExpensePaidFor {
+    expenseId : String (PK, FK)
+    participantId : String (PK, FK)
+    shares : Int = 1
+  }
+
+  class Category {
+    id : Int (PK, autoincrement)
+    grouping : String
+    name : String
+  }
+
+  class ExpenseDocument {
+    id : String (PK)
+    url : String
+    width : Int
+    height : Int
+    expenseId : String? (FK)
+  }
+
+  class RecurringExpenseLink {
+    id : String (PK)
+    groupId : String
+    currentFrameExpenseId : String (FK, unique)
+    nextExpenseCreatedAt : DateTime?
+    nextExpenseDate : DateTime
+    anchorDay : Int?
+  }
+
+  class Activity {
+    id : String (PK)
+    groupId : String (FK)
+    time : DateTime = now()
+    activityType : ActivityType
+    participantId : String?
+    expenseId : String?
+    data : String?
+  }
+}
+
+package "Enums" {
+
+  enum SplitMode {
+    EVENLY
+    BY_SHARES
+    BY_PERCENTAGE
+    BY_AMOUNT
+  }
+
+  enum RecurrenceRule {
+    NONE
+    DAILY
+    WEEKLY
+    MONTHLY
+    YEARLY
+  }
+
+  enum ActivityType {
+    UPDATE_GROUP
+    CREATE_EXPENSE
+    UPDATE_EXPENSE
+    DELETE_EXPENSE
+    SCHEDULE_GROUP_DELETION
+    RESTORE_GROUP
+  }
+}
+
+' ---- Relationships declared with @relation ----
+' (onDelete: Cascade is noted on the label where the schema declares it)
+
+Group "1" -- "0..*" Participant : participants\n(cascade)
+Group "1" -- "0..*" Expense : expenses\n(cascade)
+Group "1" -- "0..*" Activity : activities\n(cascade)
+
+Participant "1" -- "0..*" Expense : paidBy /\nexpensesPaidBy\n(cascade)
+Participant "1" -- "0..*" ExpensePaidFor : participant /\nexpensesPaidFor\n(cascade)
+Expense "1" -- "0..*" ExpensePaidFor : paidFor\n(cascade)
+
+Category "0..1" -- "0..*" Expense : category /\nExpense
+
+Expense "0..1" -- "0..*" ExpenseDocument : documents /\nExpense
+
+Expense "1" -- "0..1" RecurringExpenseLink : currentFrameExpense /\nrecurringExpenseLink\n(cascade)
+
+' ---- Notes ----
+
+note as NoRelation
+  <b>Id-only fields (no @relation, not drawn as associations)</b>
+  These columns store an id, but the schema declares no
+  @relation for them, so there is no foreign key and Prisma
+  cannot navigate them:
+  * Activity.participantId : the participant who acted
+  * Activity.expenseId : the expense concerned; kept as plain
+    text so the activity survives when the expense is deleted
+  * RecurringExpenseLink.groupId : indexed, used to find the
+    links of a group, but not a relation to Group
+  * Expense.recurringExpenseLinkId : also id-only; the link is
+    navigated from RecurringExpenseLink.currentFrameExpenseId
+end note
+
+NoRelation .. Activity
+NoRelation .. RecurringExpenseLink
+
+note as SplitNote
+  An Expense has exactly one payer (paidBy -> Participant)
+  and a list of ExpensePaidFor rows, one per participant
+  it is split between; "shares" is read according to
+  splitMode. The schema allows 0..* rows; the zod schema
+  (expenseFormSchema) requires at least one.
+end note
+
+SplitNote .. ExpensePaidFor
+
+note as CategoryNote
+  The relation "category" is optional (Category?), but
+  categoryId is a non-null Int with default 0, the
+  "General" category inserted by a migration.
+end note
+
+CategoryNote .. Category
+
+@enduml

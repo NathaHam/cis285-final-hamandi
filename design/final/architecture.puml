@@ -1,0 +1,97 @@
+@startuml architecture
+' Layered architecture of Spliit, reverse-engineered from the source tree.
+' Arrows point from the caller to the callee.
+
+title Spliit - existing architecture (Next.js + tRPC + Prisma)
+
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam wrapWidth 220
+
+node "Browser" as Browser
+
+package "Presentation - Next.js App Router (src/app/, src/components/)" {
+  component "Pages and layouts\n(server components)\nsrc/app/.../page.tsx, layout.tsx" as Pages
+  component "Client components ('use client')\ne.g. CreateExpenseForm, ExpenseForm\nsrc/app/groups/[groupId]/..., src/components/" as ClientComp
+}
+
+package "tRPC transport" {
+  component "tRPC client\nsrc/trpc/client.tsx\n(trpc React hooks, TRPCProvider,\nhttpBatchLink + superjson)" as TrpcClient
+  component "HTTP endpoint /api/trpc\nsrc/app/api/trpc/[trpc]/route.ts\n(fetchRequestHandler, GET + POST)" as Route
+}
+
+package "API - tRPC routers (src/trpc/routers/)" {
+  component "appRouter\n_app.ts" as AppRouter
+  component "groups\ngroups/index.ts" as GroupsRouter
+  component "groups.expenses\ngroups/expenses/" as ExpensesRouter
+  component "groups.balances\ngroups/balances/" as BalancesRouter
+  component "groups.stats\ngroups/stats/" as StatsRouter
+  component "groups.activities\ngroups/activities/" as ActivitiesRouter
+  component "categories\ncategories/" as CategoriesRouter
+}
+
+package "Shared logic (src/lib/)" {
+  component "schemas.ts\nzod schemas\n(groupFormSchema, expenseFormSchema)" as Schemas
+  component "api.ts\ndata-access functions\n(createExpense, getGroupExpenses,\nlogActivity, ...)" as Api
+  component "balances.ts\ngetBalances,\ngetSuggestedReimbursements" as Balances
+  component "totals.ts\nspending totals\nfor the stats pages" as Totals
+  component "prisma.ts\nPrismaClient singleton\n(PrismaPg driver adapter)" as PrismaTs
+}
+
+package "Data access" {
+  component "Prisma Client\n(generated in src/generated/prisma/)" as PrismaClient
+}
+
+database "PostgreSQL" as DB
+
+' ---- Request flow ----
+
+Browser --> Pages : HTTP GET page
+Pages --> ClientComp : renders
+Browser ..> ClientComp : runs (hydrated JS)
+ClientComp --> TrpcClient : useQuery /\nuseMutation
+ClientComp ..> Schemas : zodResolver\n(client-side validation)
+TrpcClient --> Route : HTTP /api/trpc\n(batched JSON, superjson)
+Route --> AppRouter : dispatches procedure
+
+AppRouter --> GroupsRouter
+AppRouter --> CategoriesRouter
+GroupsRouter --> ExpensesRouter
+GroupsRouter --> BalancesRouter
+GroupsRouter --> StatsRouter
+GroupsRouter --> ActivitiesRouter
+
+GroupsRouter --> Schemas : .input() validation
+ExpensesRouter --> Schemas : .input() validation
+
+GroupsRouter --> Api : read / write groups
+ExpensesRouter --> Api : read / write expenses
+BalancesRouter --> Api : getGroupExpenses
+StatsRouter --> Api : getGroupExpenses
+ActivitiesRouter --> Api : getActivities
+CategoriesRouter --> Api : getCategories
+
+BalancesRouter --> Balances : compute balances
+StatsRouter --> Totals : compute totals
+
+Api --> PrismaTs : imports prisma
+PrismaTs --> PrismaClient : new PrismaClient()
+PrismaClient --> DB : SQL over pg
+
+Pages ..> Api : direct server calls\n(cached.getGroup,\nserver actions)
+Pages ..> PrismaTs : CSV / JSON export\nroute handlers
+
+note right of Balances
+  balances.ts and totals.ts are pure
+  functions: they receive expenses already
+  loaded by api.ts and never call Prisma.
+end note
+
+note bottom of AppRouter
+  expenses, balances, stats and activities
+  are sub-routers nested under groups
+  (trpc.groups.expenses.create, ...);
+  only groups and categories are top-level.
+end note
+
+@enduml
